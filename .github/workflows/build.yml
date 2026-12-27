@@ -1,0 +1,68 @@
+name: Build Visuals Mod
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.2.0"
+
+      - name: Generate mod
+        run: python "Visuals_make_1_7.py"
+
+      - name: Fix Java errors
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+
+          p = Path("src/main/java/visuals/Visuals.java")
+          s = p.read_text(encoding="utf-8")
+
+          s = s.replace(
+              "InputConstants.getKey(code, 0).getDisplayName().getString()",
+              '"KEY " + code'
+          )
+
+          pattern = r'(?m)^(\s*)(?:(?:private|protected|public)\s+)?static\s+boolean\s+animations\b'
+          s, count = re.subn(
+              pattern,
+              r'\1public static boolean animations',
+              s,
+              count=1
+          )
+
+          if count == 0:
+              raise SystemExit("Не найдено объявление animations")
+
+          p.write_text(s, encoding="utf-8")
+          print("Исправления применены")
+          PY
+
+      - name: Build mod
+        run: gradle build
+
+      - name: Upload mod
+        uses: actions/upload-artifact@v4
+        with:
+          name: Visuals-Mod
+          path: build/libs/*.jar
